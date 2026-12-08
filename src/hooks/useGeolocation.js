@@ -1,6 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 
-export function useGeolocation(options = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }) {
+const DEFAULT_OPTIONS = {
+  enableHighAccuracy: true,
+  timeout: 15000,
+  maximumAge: 0,
+};
+
+export function useGeolocation(options = DEFAULT_OPTIONS) {
+  const enableHighAccuracy = options?.enableHighAccuracy ?? DEFAULT_OPTIONS.enableHighAccuracy;
+  const timeout = options?.timeout ?? DEFAULT_OPTIONS.timeout;
+  const maximumAge = options?.maximumAge ?? DEFAULT_OPTIONS.maximumAge;
+
   const [location, setLocation] = useState({
     latitude: null,
     longitude: null,
@@ -48,9 +58,9 @@ export function useGeolocation(options = { enableHighAccuracy: true, timeout: 15
           loading: false,
         }));
       },
-      options
+      { enableHighAccuracy, timeout, maximumAge }
     );
-  }, [options]);
+  }, [enableHighAccuracy, timeout, maximumAge]);
 
   useEffect(() => {
     getLocation();

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   QrCode,
   MapPin,
@@ -20,9 +20,11 @@ import { formatDateTime } from '../../utils/formatters';
 import { getErrorMessage } from '../../api/axiosClient';
 import toast from 'react-hot-toast';
 
+const GEO_OPTIONS = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
+
 export function StudentCheckInPage() {
   const { user } = useAuth();
-  const geo = useGeolocation({ enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  const geo = useGeolocation(GEO_OPTIONS);
 
   // Check-in stages: 1: QR Scan -> 2: Biometric Verification -> 3: Complete / Result
   const [stage, setStage] = useState(1);
@@ -33,7 +35,7 @@ export function StudentCheckInPage() {
   const [result, setResult] = useState(null);
 
   // Stage 1: Verify QR Code
-  const handleQrDetected = async (qrToken) => {
+  const handleQrDetected = useCallback(async (qrToken) => {
     try {
       toast.loading('Validating rolling token with server...', { id: 'qr-toast' });
       const res = await attendanceApi.verifyQr(qrToken);
@@ -43,7 +45,7 @@ export function StudentCheckInPage() {
     } catch (err) {
       toast.error(getErrorMessage(err), { id: 'qr-toast' });
     }
-  };
+  }, []);
 
   // Stage 2: Face captured
   const handleFaceCaptured = (embedding, photoUrl) => {
