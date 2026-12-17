@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Modal } from '../common/Modal';
 import { classSessionApi } from '../../api/timetableAndAttendanceApi';
 import { subjectApi } from '../../api/curriculumApi';
@@ -19,7 +19,9 @@ export function ScheduleClassModal({
   isOpen,
   onClose,
   assignments = [],
+  isAdmin = false,
   canBuildTimetable = false,
+  availableSections = [],
   targetSection = null,
   collegeId = null,
   defaultMode = 'single',
@@ -28,6 +30,10 @@ export function ScheduleClassModal({
   const [mode, setMode] = useState(canBuildTimetable && defaultMode === 'timetable' ? 'timetable' : 'single');
   const [loading, setLoading] = useState(false);
 
+  // Admin / Coordinator section picker inside modal
+  const [selectedSemester, setSelectedSemester] = useState('');
+  const [selectedSectionId, setSelectedSectionId] = useState('');
+
   // Single one-time session fields
   const [teachingAssignmentId, setTeachingAssignmentId] = useState('');
   const [classDate, setClassDate] = useState(new Date().toISOString().split('T')[0]);
@@ -35,7 +41,7 @@ export function ScheduleClassModal({
   const [endTime, setEndTime] = useState('10:00');
   const [room, setRoom] = useState('');
 
-  // Coordinator Timetable Builder fields
+  // Coordinator / Admin Timetable Builder fields
   const [subjects, setSubjects] = useState([]);
   const [facultyList, setFacultyList] = useState([]);
   const [subjectId, setSubjectId] = useState('');
@@ -44,24 +50,70 @@ export function ScheduleClassModal({
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
+  // Unique sorted semesters for Admin dropdown
+  const availableSemesters = useMemo(() => {
+    const semSet = new Set(availableSections.map((s) => s.semester).filter((v) => v != null));
+    return Array.from(semSet).sort((a, b) => a - b);
+  }, [availableSections]);
+
+  // Sections filtered by selected semester (for Admin)
+  const filteredSections = useMemo(() => {
+    if (!isAdmin || !selectedSemester) return availableSections;
+    return availableSections.filter((s) => String(s.semester) === String(selectedSemester));
+  }, [isAdmin, selectedSemester, availableSections]);
+
+  // Currently resolved section object
+  const activeSection = useMemo(() => {
+    return (
+      availableSections.find((s) => String(s.id) === String(selectedSectionId)) ||
+      targetSection ||
+      filteredSections[0] ||
+      null
+    );
+  }, [availableSections, selectedSectionId, targetSection, filteredSections]);
+
+  // Reset modal defaults when opened
   useEffect(() => {
     if (!isOpen) return;
     setMode(canBuildTimetable && defaultMode === 'timetable' ? 'timetable' : 'single');
-  }, [isOpen, canBuildTimetable, defaultMode]);
+    const initialSec = targetSection || availableSections[0] || null;
+    if (initialSec) {
+      setSelectedSemester(initialSec.semester != null ? String(initialSec.semester) : '');
+      setSelectedSectionId(String(initialSec.id));
+    } else {
+      setSelectedSemester('');
+      setSelectedSectionId('');
+    }
+    setSubjectId('');
+  }, [isOpen, canBuildTimetable, defaultMode, targetSection, availableSections]);
 
+  // When Admin changes semester, auto-select first matching section in that semester
+  const handleSemesterChange = (semValue) => {
+    setSelectedSemester(semValue);
+    setSubjectId('');
+    const matching = semValue
+      ? availableSections.filter((s) => String(s.semester) === String(semValue))
+      : availableSections;
+    setSelectedSectionId(matching.length > 0 ? String(matching[0].id) : '');
+  };
+
+  // Load subjects & faculty whenever activeSection changes
   useEffect(() => {
-    if (!isOpen || !canBuildTimetable || !targetSection) return;
+    if (!isOpen || !canBuildTimetable || !activeSection) return;
     const loadResources = async () => {
       try {
         const [subs, facs] = await Promise.all([
-          targetSection.departmentProgramId
-            ? subjectApi.getByDepartmentProgram(targetSection.departmentProgramId, targetSection.semester).catch(() => [])
+          activeSection.departmentProgramId
+            ? subjectApi
+                .getByDepartmentProgram(activeSection.departmentProgramId, activeSection.semester)
+                .catch(() => [])
             : Promise.resolve([]),
           collegeId ? facultyApi.getByCollege(collegeId).catch(() => []) : Promise.resolve([]),
         ]);
-        // Fallback to all subjects in deptProgram if semester-filtered list is empty
-        if ((!subs || subs.length === 0) && targetSection.departmentProgramId) {
-          const allSubs = await subjectApi.getByDepartmentProgram(targetSection.departmentProgramId).catch(() => []);
+        if ((!subs || subs.length === 0) && activeSection.departmentProgramId) {
+          const allSubs = await subjectApi
+            .getByDepartmentProgram(activeSection.departmentProgramId)
+            .catch(() => []);
           setSubjects(allSubs || []);
         } else {
           setSubjects(subs || []);
@@ -70,7 +122,7 @@ export function ScheduleClassModal({
       } catch (e) {}
     };
     loadResources();
-  }, [isOpen, canBuildTimetable, targetSection, collegeId]);
+  }, [isOpen, canBuildTimetable, activeSection, collegeId]);
 
   const toggleDay = (dayKey) => {
     setDaysOfWeek((prev) =>
@@ -82,7 +134,12 @@ export function ScheduleClassModal({
     e.preventDefault();
     setLoading(true);
     try {
-      if (mode === 'timetable' && canBuildTimetable && targetSection) {
+      if (mode === 'timetable' && canBuildTimetable) {
+        if (!activeSection) {
+          toast.error('Please select a semester and section');
+          setLoading(false);
+          return;
+        }
         if (!subjectId || !facultyId) {
           toast.error('Please select both subject and faculty');
           setLoading(false);
@@ -94,7 +151,7 @@ export function ScheduleClassModal({
           return;
         }
 
-        const created = await classSessionApi.scheduleSectionSlot(targetSection.id, {
+        const created = await classSessionApi.scheduleSectionSlot(activeSection.id, {
           subjectId: Number(subjectId),
           facultyId: Number(facultyId),
           daysOfWeek,
@@ -104,7 +161,9 @@ export function ScheduleClassModal({
           endTime: `${endTime}:00`,
           room: room || null,
         });
-        toast.success(`Timetable slot added! ${created.length} sessions auto-allocated to faculty.`);
+        toast.success(
+          `Timetable slot added for Section ${activeSection.name} (Sem ${activeSection.semester})! ${created.length} sessions allocated to faculty.`
+        );
       } else {
         if (!teachingAssignmentId) {
           toast.error('Please select a subject & section assignment');
@@ -136,14 +195,16 @@ export function ScheduleClassModal({
       onClose={onClose}
       title={
         mode === 'timetable' && canBuildTimetable
-          ? `Add Timetable Slot — Section ${targetSection?.name || ''}`
+          ? isAdmin
+            ? 'Add Class Timetable Slot'
+            : `Add Timetable Slot — Section ${activeSection?.name || ''}`
           : 'Schedule One-Time Session'
       }
       maxWidth="max-w-lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Mode Switcher — Only visible to Admins & Class Coordinators */}
-        {canBuildTimetable && targetSection ? (
+        {canBuildTimetable ? (
           <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-semibold">
             <button
               type="button"
@@ -174,8 +235,78 @@ export function ScheduleClassModal({
           </p>
         )}
 
-        {mode === 'timetable' && canBuildTimetable && targetSection ? (
+        {mode === 'timetable' && canBuildTimetable ? (
           <>
+            {/* Admin: Ask Semester + Section directly inside the form */}
+            {isAdmin ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                    Semester *
+                  </label>
+                  <select
+                    required
+                    value={selectedSemester}
+                    onChange={(e) => handleSemesterChange(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  >
+                    <option value="">All Semesters</option>
+                    {availableSemesters.map((sem) => (
+                      <option key={sem} value={sem}>
+                        Semester {sem}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                    Section / Class *
+                  </label>
+                  <select
+                    required
+                    value={selectedSectionId}
+                    onChange={(e) => {
+                      setSelectedSectionId(e.target.value);
+                      setSubjectId('');
+                    }}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  >
+                    <option value="">Select Section...</option>
+                    {filteredSections.map((sec) => (
+                      <option key={sec.id} value={sec.id}>
+                        Section {sec.name} ({sec.programCode || sec.programName} · Sem {sec.semester})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ) : availableSections.length > 1 ? (
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                  Your Coordinated Class *
+                </label>
+                <select
+                  required
+                  value={selectedSectionId}
+                  onChange={(e) => {
+                    setSelectedSectionId(e.target.value);
+                    setSubjectId('');
+                  }}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                >
+                  {availableSections.map((sec) => (
+                    <option key={sec.id} value={sec.id}>
+                      Section {sec.name} ({sec.programCode || sec.programName} · Sem {sec.semester})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : activeSection ? (
+              <div className="px-3 py-2 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/60 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                Class: Section {activeSection.name} · {activeSection.programName || activeSection.programCode} · Sem {activeSection.semester}
+              </div>
+            ) : null}
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">

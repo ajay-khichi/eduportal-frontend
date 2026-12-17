@@ -191,8 +191,8 @@ export function TimetablePage() {
   const activeSectionsList = isAdmin ? sections : coordinatedSections;
   const activeTargetSection = activeSectionsList.find((s) => String(s.id) === String(selectedSectionId)) || null;
   const canBuildTimetable =
-    (isAdmin && Boolean(activeTargetSection)) ||
-    (isFaculty && facultyViewMode === 'coordinated' && Boolean(activeTargetSection));
+    (isAdmin && sections.length > 0) ||
+    (isFaculty && facultyViewMode === 'coordinated' && coordinatedSections.length > 0);
 
   return (
     <div className="space-y-6">
@@ -347,7 +347,9 @@ export function TimetablePage() {
         isOpen={isScheduleOpen}
         onClose={() => setIsScheduleOpen(false)}
         assignments={assignments}
+        isAdmin={isAdmin}
         canBuildTimetable={canBuildTimetable}
+        availableSections={activeSectionsList}
         targetSection={activeTargetSection}
         collegeId={selectedCollegeId || user?.collegeId}
         defaultMode={canBuildTimetable ? 'timetable' : 'single'}
