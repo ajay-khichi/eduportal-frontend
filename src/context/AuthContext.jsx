@@ -39,7 +39,7 @@ export function AuthProvider({ children }) {
       const profile = await userApi.getCurrentUser();
       setUser({
         ...profile,
-        id: claims?.userId || null,
+        id: profile.userId || claims?.userId || null,
         email: profile.email || claims?.sub,
         role: profile.role || claims?.role,
       });
@@ -161,6 +161,10 @@ export function AuthProvider({ children }) {
   const isAdmin = isSuperAdmin || isCollegeAdmin;
   const isFaculty = user?.role === 'FACULTY';
   const isStudent = user?.role === 'STUDENT';
+  const isCoordinator =
+    isFaculty &&
+    ((Array.isArray(user?.coordinatedSectionIds) && user.coordinatedSectionIds.length > 0) ||
+      user?.facultyRole === 'CLASS_COORDINATOR');
 
   return (
     <AuthContext.Provider
@@ -175,6 +179,7 @@ export function AuthProvider({ children }) {
         isCollegeAdmin,
         isAdmin,
         isFaculty,
+        isCoordinator,
         isStudent,
         reloadProfile: loadUserProfile,
       }}

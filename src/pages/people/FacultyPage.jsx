@@ -432,13 +432,19 @@ export function FacultyPage() {
                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
               >
-                <option value="TEACHER">TEACHER</option>
-                <option value="HOD">HOD</option>
-                <option value="MENTOR">MENTOR</option>
-                <option value="CLASS_COORDINATOR">CLASS_COORDINATOR</option>
+                <option value="TEACHER">Teacher</option>
+                <option value="CLASS_COORDINATOR">Class Coordinator</option>
+                <option value="MENTOR">Mentor</option>
+                <option value="HOD">HOD (Auto-assigns Dept Head)</option>
               </select>
             </div>
           </div>
+
+          {formData.role === 'HOD' && (
+            <p className="text-[11px] text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 px-3 py-2 rounded-xl">
+              This faculty member will automatically be linked as Head of Department (HOD) for the selected department.
+            </p>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -518,6 +524,42 @@ export function FacultyPage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Department *
+              </label>
+              <select
+                required
+                value={formData.departmentId}
+                onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              >
+                <option value="">Select Department...</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Academic Role
+              </label>
+              <select
+                value={formData.role}
+                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              >
+                <option value="TEACHER">Teacher</option>
+                <option value="CLASS_COORDINATOR">Class Coordinator</option>
+                <option value="MENTOR">Mentor</option>
+                <option value="HOD">HOD (Auto-assigns Dept Head)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                 Designation
               </label>
               <input
@@ -529,18 +571,14 @@ export function FacultyPage() {
             </div>
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                Academic Role
+                Contact Phone
               </label>
-              <select
-                value={formData.role}
-                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+              <input
+                type="tel"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-              >
-                <option value="TEACHER">TEACHER</option>
-                <option value="HOD">HOD</option>
-                <option value="MENTOR">MENTOR</option>
-                <option value="CLASS_COORDINATOR">CLASS_COORDINATOR</option>
-              </select>
+              />
             </div>
           </div>
 

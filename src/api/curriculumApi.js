@@ -39,6 +39,16 @@ export const sectionApi = {
     return res.data;
   },
 
+  getMyCoordinated: async () => {
+    const res = await axiosClient.get('/faculty/me/coordinated-sections');
+    return res.data;
+  },
+
+  getCoordinatedByFaculty: async (facultyId) => {
+    const res = await axiosClient.get(`/faculty/${facultyId}/coordinated-sections`);
+    return res.data;
+  },
+
   getSections: async ({ departmentProgramId, academicSessionId, semester }) => {
     const res = await axiosClient.get('/sections', {
       params: { departmentProgramId, academicSessionId, semester },

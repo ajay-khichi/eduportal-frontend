@@ -77,9 +77,9 @@ export function TeachingAssignmentsPage() {
           setSelectedSessionId(String(curr.id));
         }
 
-        if (isFaculty && user?.id) {
-          // If logged in user is faculty, set selected faculty to themselves
-          setSelectedFacultyId(String(user.id));
+        if (isFaculty && user?.facultyId) {
+          // If logged in user is faculty, set selected faculty to their real facultyId
+          setSelectedFacultyId(String(user.facultyId));
         } else if (facData && facData.length > 0) {
           setSelectedFacultyId(String(facData[0].id));
         }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { UserPlus, Plus, Trash2, Users, Layers, CheckSquare, Square } from 'lucide-react';
 import { enrollmentApi, studentApi } from '../../api/peopleApi';
 import { sectionApi } from '../../api/curriculumApi';
@@ -12,12 +13,15 @@ import { getErrorMessage } from '../../api/axiosClient';
 import toast from 'react-hot-toast';
 
 export function EnrollmentsPage() {
+  const [searchParams] = useSearchParams();
+  const sectionIdParam = searchParams.get('sectionId');
+
   const [colleges, setColleges] = useState([]);
   const [selectedCollegeId, setSelectedCollegeId] = useState('');
   const [sessions, setSessions] = useState([]);
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [sections, setSections] = useState([]);
-  const [selectedSectionId, setSelectedSectionId] = useState('');
+  const [selectedSectionId, setSelectedSectionId] = useState(sectionIdParam || '');
 
   const [enrollments, setEnrollments] = useState([]);
   const [allStudents, setAllStudents] = useState([]);
@@ -74,7 +78,11 @@ export function EnrollmentsPage() {
         const data = await sectionApi.getBySession(selectedSessionId);
         setSections(data || []);
         if (data && data.length > 0) {
-          setSelectedSectionId(String(data[0].id));
+          if (sectionIdParam && data.some((s) => String(s.id) === String(sectionIdParam))) {
+            setSelectedSectionId(String(sectionIdParam));
+          } else {
+            setSelectedSectionId(String(data[0].id));
+          }
         } else {
           setSelectedSectionId('');
         }

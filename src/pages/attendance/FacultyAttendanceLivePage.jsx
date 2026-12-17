@@ -9,12 +9,16 @@ import { StatusBadge } from '../../components/common/Badge';
 import { formatTime, formatDate } from '../../utils/formatters';
 import { useGeolocation } from '../../hooks/useGeolocation';
 import { getErrorMessage } from '../../api/axiosClient';
+import useAuth from '../../hooks/useAuth';
 import toast from 'react-hot-toast';
 
 export function FacultyAttendanceLivePage() {
+  const { isFaculty } = useAuth();
   const [searchParams] = useSearchParams();
   const classIdParam = searchParams.get('classId');
 
+  const [mySessions, setMySessions] = useState([]);
+  const [loadingSessions, setLoadingSessions] = useState(false);
   const [classId, setClassId] = useState(classIdParam || '');
   const [classSession, setClassSession] = useState(null);
   const [loadingClass, setLoadingClass] = useState(false);
@@ -31,6 +35,27 @@ export function FacultyAttendanceLivePage() {
   const [lng, setLng] = useState('');
 
   const geo = useGeolocation();
+
+  // Auto-load logged-in faculty's allocated sessions (today + next 7 days) so they never type a manual ID
+  useEffect(() => {
+    if (!isFaculty) return;
+    const loadMySessions = async () => {
+      setLoadingSessions(true);
+      try {
+        const today = new Date().toISOString().split('T')[0];
+        const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+        const data = await classSessionApi.getMyFacultyTimetable(today, nextWeek);
+        const list = (data || []).filter((s) => s.status !== 'CANCELLED');
+        setMySessions(list);
+        if (!classIdParam && list.length > 0) {
+          setClassId(String(list[0].id));
+        }
+      } catch (e) {} finally {
+        setLoadingSessions(false);
+      }
+    };
+    loadMySessions();
+  }, [isFaculty, classIdParam]);
 
   // Load class session details
   useEffect(() => {
@@ -102,17 +127,46 @@ export function FacultyAttendanceLivePage() {
         }
       />
 
-      {/* Class Selector if no classId in URL */}
+      {/* Allocated Session Selector (Zero manual ID typing for Faculty) */}
       {!classIdParam && (
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3">
-          <label className="text-xs font-bold uppercase text-slate-500">Class Session ID:</label>
-          <input
-            type="number"
-            placeholder="Enter class session ID (e.g. 1)"
-            value={classId}
-            onChange={(e) => setClassId(e.target.value)}
-            className="px-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-          />
+        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          {isFaculty ? (
+            <div className="w-full">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                Select Your Allocated Class Session
+              </label>
+              {loadingSessions ? (
+                <p className="text-xs text-slate-400">Loading your upcoming sessions...</p>
+              ) : mySessions.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No upcoming classes allocated to your account in the next 7 days. Ask your Class Coordinator to publish the timetable or schedule a one-time session from the Timetable page.
+                </p>
+              ) : (
+                <select
+                  value={classId}
+                  onChange={(e) => setClassId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                >
+                  {mySessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {formatDate(s.classDate)} · {formatTime(s.startTime)}–{formatTime(s.endTime)} — {s.subjectName} ({s.subjectCode}) · Section {s.sectionName}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <label className="text-xs font-bold uppercase text-slate-500">Class Session ID:</label>
+              <input
+                type="number"
+                placeholder="Enter class session ID (e.g. 1)"
+                value={classId}
+                onChange={(e) => setClassId(e.target.value)}
+                className="px-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+            </div>
+          )}
         </div>
       )}
 

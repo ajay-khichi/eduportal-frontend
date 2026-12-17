@@ -26,7 +26,7 @@ import { studentApi, facultyApi, teachingAssignmentApi } from '../../api/peopleA
 import { classSessionApi, attendanceApi, faceProfileApi } from '../../api/timetableAndAttendanceApi';
 
 export function DashboardOverview() {
-  const { user, isSuperAdmin, isCollegeAdmin, isFaculty, isStudent } = useAuth();
+  const { user, isSuperAdmin, isCollegeAdmin, isFaculty, isCoordinator, isStudent } = useAuth();
   const isAdmin = isSuperAdmin || isCollegeAdmin;
   const navigate = useNavigate();
 
@@ -36,7 +36,7 @@ export function DashboardOverview() {
     departments: 0,
     students: 0,
     faculty: 0,
-    sessions: 0,
+    activeSessionName: '—',
   });
 
   // State for Faculty & Student
@@ -54,26 +54,40 @@ export function DashboardOverview() {
         if (isAdmin) {
           try {
             const colleges = await collegeApi.getAll();
+            const targetCollegeId = user?.collegeId || colleges?.[0]?.id;
+            let departments = [];
+            let students = [];
+            let faculty = [];
+            let sessions = [];
+
+            if (targetCollegeId) {
+              [departments, students, faculty, sessions] = await Promise.all([
+                departmentApi.getByCollege(targetCollegeId).catch(() => []),
+                studentApi.getByCollege(targetCollegeId).catch(() => []),
+                facultyApi.getByCollege(targetCollegeId).catch(() => []),
+                academicSessionApi.getByCollege(targetCollegeId).catch(() => []),
+              ]);
+            }
+
+            const currentTerm = (sessions || []).find((s) => s.current) || sessions?.[0];
             if (isMounted) {
-              setAdminStats((prev) => ({ ...prev, colleges: colleges.length }));
+              setAdminStats({
+                colleges: colleges?.length || 0,
+                departments: departments?.length || 0,
+                students: students?.length || 0,
+                faculty: faculty?.length || 0,
+                activeSessionName: currentTerm?.name || 'Not Set',
+              });
             }
           } catch (e) {}
-
-          // Load other counts gracefully
         }
 
         if (isFaculty) {
-          // If faculty has userId, load assignments
-          if (user?.id) {
-            try {
-              const assignments = await teachingAssignmentApi.getByFaculty(user.id);
-              if (assignments && assignments.length > 0) {
-                const today = new Date().toISOString().split('T')[0];
-                const timetable = await classSessionApi.getFacultyTimetable(user.id, today, today);
-                if (isMounted) setTodayClasses(timetable || []);
-              }
-            } catch (e) {}
-          }
+          try {
+            const today = new Date().toISOString().split('T')[0];
+            const timetable = await classSessionApi.getMyFacultyTimetable(today, today);
+            if (isMounted) setTodayClasses(timetable || []);
+          } catch (e) {}
         }
 
         if (isStudent) {
@@ -87,12 +101,13 @@ export function DashboardOverview() {
             if (isMounted) setFaceRegistered(false);
           }
 
-          // Fetch attendance summary
-          try {
-            // Default session id = 1 or search current
-            const summary = await attendanceApi.getMyAttendanceSummary(1);
-            if (isMounted) setAttendanceSummary(summary || []);
-          } catch (e) {}
+          // Fetch attendance summary for current academic session
+          if (user?.currentAcademicSessionId) {
+            try {
+              const summary = await attendanceApi.getMyAttendanceSummary(user.currentAcademicSessionId);
+              if (isMounted) setAttendanceSummary(summary || []);
+            } catch (e) {}
+          }
         }
       } catch (err) {
         console.warn('Dashboard load err:', err);
@@ -118,7 +133,7 @@ export function DashboardOverview() {
             Active Session · {formatRole(user?.role)}
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Welcome back, {user?.email?.split('@')[0]}
+            Welcome back, {user?.fullName || user?.email?.split('@')[0]}
           </h1>
           <p className="mt-2 text-sm text-indigo-100/80 leading-relaxed">
             EduPortal v2 Smart Attendance & Academic ERP system is live with rolling QR cryptography, GPS geofencing, and biometric facial vector processing.
@@ -147,13 +162,24 @@ export function DashboardOverview() {
             )}
 
             {isFaculty && (
-              <Link
-                to="/attendance/live"
-                className="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs shadow-lg transition flex items-center gap-2"
-              >
-                <QrCode className="w-4 h-4 text-indigo-600" />
-                Launch Live Attendance QR
-              </Link>
+              <>
+                <Link
+                  to="/attendance/live"
+                  className="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs shadow-lg transition flex items-center gap-2"
+                >
+                  <QrCode className="w-4 h-4 text-indigo-600" />
+                  Launch Live Attendance QR
+                </Link>
+                {isCoordinator && (
+                  <Link
+                    to="/timetable"
+                    className="px-5 py-2.5 rounded-xl bg-indigo-500/40 hover:bg-indigo-500/60 text-white font-bold text-xs border border-indigo-400/30 transition flex items-center gap-2"
+                  >
+                    <Clock className="w-4 h-4" />
+                    Manage Class Timetable
+                  </Link>
+                )}
+              </>
             )}
 
             {isAdmin && (
@@ -176,34 +202,32 @@ export function DashboardOverview() {
       {isAdmin && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {isSuperAdmin && (
-              <StatCard
-                title="Colleges Registered"
-                value={adminStats.colleges || '1+'}
-                subtitle="Multi-campus isolation"
-                icon={Building2}
-                color="indigo"
-              />
-            )}
             <StatCard
-              title="Academic Subsystems"
-              value="Multi-Dept"
-              subtitle="Programs & Sessions active"
+              title="Departments"
+              value={adminStats.departments}
+              subtitle={isSuperAdmin ? `${adminStats.colleges} college(s) active` : user?.collegeName || 'Active campus'}
               icon={FolderTree}
               color="emerald"
             />
             <StatCard
-              title="Attendance Model"
-              value="3-Factor"
-              subtitle="QR + Geofence + Biometrics"
-              icon={QrCode}
+              title="Faculty Members"
+              value={adminStats.faculty}
+              subtitle="Teaching & coordinators"
+              icon={UserCheck}
+              color="indigo"
+            />
+            <StatCard
+              title="Students Enrolled"
+              value={adminStats.students}
+              subtitle="Active academic roster"
+              icon={Users}
               color="purple"
             />
             <StatCard
-              title="Token Security"
-              value="SHA-256"
-              subtitle="Single-use refresh rotation"
-              icon={CheckCircle2}
+              title="Current Term"
+              value={adminStats.activeSessionName}
+              subtitle="Active academic session"
+              icon={CalendarDays}
               color="amber"
             />
           </div>

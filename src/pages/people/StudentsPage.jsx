@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Users, Plus, Edit, Trash2, Mail, Phone, Hash, Calendar, ScanFace } from 'lucide-react';
 import { studentApi } from '../../api/peopleApi';
-import { departmentApi, collegeApi } from '../../api/institutionalApi';
+import { sectionApi } from '../../api/curriculumApi';
+import { academicSessionApi, departmentApi, collegeApi } from '../../api/institutionalApi';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
@@ -15,6 +16,7 @@ export function StudentsPage() {
   const [selectedCollegeId, setSelectedCollegeId] = useState('');
   const [departments, setDepartments] = useState([]);
   const [selectedDeptId, setSelectedDeptId] = useState('');
+  const [sections, setSections] = useState([]);
 
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -35,6 +37,7 @@ export function StudentsPage() {
     lastName: '',
     phone: '',
     admissionYear: new Date().getFullYear(),
+    sectionId: '',
   });
   const [submitting, setSubmitting] = useState(false);
 
@@ -51,18 +54,28 @@ export function StudentsPage() {
 
   useEffect(() => {
     if (!selectedCollegeId) return;
-    const loadDepts = async () => {
+    const loadDeptsAndSections = async () => {
       try {
-        const dData = await departmentApi.getByCollege(selectedCollegeId);
+        const [dData, sessData] = await Promise.all([
+          departmentApi.getByCollege(selectedCollegeId),
+          academicSessionApi.getByCollege(selectedCollegeId).catch(() => []),
+        ]);
         setDepartments(dData || []);
         if (dData && dData.length > 0) {
           setSelectedDeptId(String(dData[0].id));
         } else {
           setSelectedDeptId('');
         }
+        const currSess = (sessData || []).find((s) => s.current) || (sessData || [])[0];
+        if (currSess) {
+          const secData = await sectionApi.getBySession(currSess.id).catch(() => []);
+          setSections(secData || []);
+        } else {
+          setSections([]);
+        }
       } catch (e) {}
     };
-    loadDepts();
+    loadDeptsAndSections();
   }, [selectedCollegeId]);
 
   const fetchStudents = useCallback(async () => {
@@ -104,8 +117,13 @@ export function StudentsPage() {
         lastName: formData.lastName || null,
         phone: formData.phone || null,
         admissionYear: Number(formData.admissionYear),
+        sectionId: formData.sectionId ? Number(formData.sectionId) : null,
       });
-      toast.success('Student enrolled and user account created successfully!');
+      toast.success(
+        formData.sectionId
+          ? 'Student registered and enrolled into class section!'
+          : 'Student registered and user account created successfully!'
+      );
       setIsCreateOpen(false);
       setFormData({
         email: '',
@@ -116,6 +134,7 @@ export function StudentsPage() {
         lastName: '',
         phone: '',
         admissionYear: new Date().getFullYear(),
+        sectionId: '',
       });
       fetchStudents();
     } catch (err) {
@@ -431,17 +450,38 @@ export function StudentsPage() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Contact Phone (Optional)
-            </label>
-            <input
-              type="tel"
-              value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              placeholder="+1 (555) 000-0000"
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Contact Phone (Optional)
+              </label>
+              <input
+                type="tel"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                placeholder="+1 (555) 000-0000"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Enroll in Class / Section (Optional)
+              </label>
+              <select
+                value={formData.sectionId || ''}
+                onChange={(e) => setFormData({ ...formData, sectionId: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              >
+                <option value="">Enroll later</option>
+                {sections
+                  .filter((sec) => !formData.departmentId || !sec.departmentId || String(sec.departmentId) === String(formData.departmentId))
+                  .map((sec) => (
+                    <option key={sec.id} value={sec.id}>
+                      Section {sec.name} ({sec.programCode || sec.programName} · Sem {sec.semester})
+                    </option>
+                  ))}
+              </select>
+            </div>
           </div>
 
           <div className="mt-6 flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
@@ -492,17 +532,36 @@ export function StudentsPage() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Enrollment Number *
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.enrollmentNumber}
-              onChange={(e) => setFormData({ ...formData, enrollmentNumber: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Enrollment Number *
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.enrollmentNumber}
+                onChange={(e) => setFormData({ ...formData, enrollmentNumber: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Department *
+              </label>
+              <select
+                required
+                value={formData.departmentId}
+                onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              >
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.code})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

@@ -59,14 +59,16 @@ export function Navbar({ onMenuToggle }) {
               className="flex items-center gap-2.5 p-1 sm:px-2.5 sm:py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left"
             >
               <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 font-bold text-xs flex items-center justify-center border border-indigo-200 dark:border-indigo-800">
-                {getInitials(user.email)}
+                {getInitials(user.fullName || user.email)}
               </div>
               <div className="hidden md:block">
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate max-w-[150px]">
-                  {user.email}
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate max-w-[160px]">
+                  {user.fullName || user.email}
                 </p>
                 <p className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
-                  {formatRole(user.role)}
+                  {user.facultyRole && user.facultyRole !== 'TEACHER'
+                    ? `${formatRole(user.role)} · ${user.facultyRole.replace('_', ' ')}`
+                    : formatRole(user.role)}
                 </p>
               </div>
             </Link>

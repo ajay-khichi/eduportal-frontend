@@ -11,6 +11,11 @@ export const classSessionApi = {
     return res.data;
   },
 
+  scheduleSectionSlot: async (sectionId, data) => {
+    const res = await axiosClient.post(`/sections/${sectionId}/timetable/slots`, data);
+    return res.data;
+  },
+
   getById: async (id) => {
     const res = await axiosClient.get(`/class-sessions/${id}`);
     return res.data;
@@ -21,6 +26,14 @@ export const classSessionApi = {
     if (from) params.from = from;
     if (to) params.to = to;
     const res = await axiosClient.get(`/sections/${sectionId}/timetable`, { params });
+    return res.data;
+  },
+
+  getMyFacultyTimetable: async (from = null, to = null) => {
+    const params = {};
+    if (from) params.from = from;
+    if (to) params.to = to;
+    const res = await axiosClient.get('/faculty/me/timetable', { params });
     return res.data;
   },
 

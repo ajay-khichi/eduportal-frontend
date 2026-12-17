@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { FolderTree, Plus, Edit, Trash2, UserPlus, Mail, Building2 } from 'lucide-react';
 import { departmentApi, collegeApi } from '../../api/institutionalApi';
+import { facultyApi } from '../../api/peopleApi';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
@@ -13,6 +14,7 @@ export function DepartmentsPage() {
   const [colleges, setColleges] = useState([]);
   const [selectedCollegeId, setSelectedCollegeId] = useState('');
   const [departments, setDepartments] = useState([]);
+  const [collegeFaculty, setCollegeFaculty] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // Modal states
@@ -51,8 +53,12 @@ export function DepartmentsPage() {
     }
     setLoading(true);
     try {
-      const data = await departmentApi.getByCollege(selectedCollegeId);
+      const [data, facData] = await Promise.all([
+        departmentApi.getByCollege(selectedCollegeId),
+        facultyApi.getByCollege(selectedCollegeId).catch(() => []),
+      ]);
       setDepartments(data || []);
+      setCollegeFaculty(facData || []);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -383,16 +389,32 @@ export function DepartmentsPage() {
         <form onSubmit={handleAssignHod} className="space-y-4">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              HOD Email Address *
+              Select HOD Faculty *
             </label>
-            <input
-              type="email"
-              required
-              value={hodEmail}
-              onChange={(e) => setHodEmail(e.target.value)}
-              placeholder="hod@institution.edu"
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-            />
+            {collegeFaculty.length > 0 ? (
+              <select
+                required
+                value={hodEmail}
+                onChange={(e) => setHodEmail(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              >
+                <option value="">Choose a faculty member...</option>
+                {collegeFaculty.map((f) => (
+                  <option key={f.id} value={f.email}>
+                    Prof. {f.firstName} {f.lastName || ''} ({f.departmentName}) — {f.email}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="email"
+                required
+                value={hodEmail}
+                onChange={(e) => setHodEmail(e.target.value)}
+                placeholder="hod@institution.edu"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+            )}
           </div>
           <div className="mt-6 flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <button

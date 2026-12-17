@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Layers, Plus, Edit, Trash2, Users } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Layers, Plus, Edit, Trash2, Users, UserCheck, Clock } from 'lucide-react';
 import { sectionApi } from '../../api/curriculumApi';
+import { facultyApi } from '../../api/peopleApi';
 import { academicSessionApi, programApi, departmentApi, collegeApi } from '../../api/institutionalApi';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Modal } from '../../components/common/Modal';
@@ -11,6 +13,7 @@ import { getErrorMessage } from '../../api/axiosClient';
 import toast from 'react-hot-toast';
 
 export function SectionsPage() {
+  const navigate = useNavigate();
   const [colleges, setColleges] = useState([]);
   const [selectedCollegeId, setSelectedCollegeId] = useState('');
   const [sessions, setSessions] = useState([]);
@@ -19,6 +22,7 @@ export function SectionsPage() {
   const [selectedDeptId, setSelectedDeptId] = useState('');
   const [deptPrograms, setDeptPrograms] = useState([]);
   const [selectedDeptProgId, setSelectedDeptProgId] = useState('');
+  const [deptFaculty, setDeptFaculty] = useState([]);
 
   const [sections, setSections] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -33,6 +37,7 @@ export function SectionsPage() {
   const [formData, setFormData] = useState({
     name: '',
     semester: 1,
+    coordinatorFacultyId: '',
   });
   const [submitting, setSubmitting] = useState(false);
 
@@ -75,18 +80,26 @@ export function SectionsPage() {
     loadCollegeData();
   }, [selectedCollegeId]);
 
-  // When dept changes, load dept programs
+  // When dept changes, load dept programs AND faculty from that same department
   useEffect(() => {
-    if (!selectedDeptId) return;
-    const loadDeptProgs = async () => {
+    if (!selectedDeptId) {
+      setDeptPrograms([]);
+      setDeptFaculty([]);
+      return;
+    }
+    const loadDeptResources = async () => {
       try {
-        const dp = await programApi.getByDepartment(selectedDeptId);
+        const [dp, fac] = await Promise.all([
+          programApi.getByDepartment(selectedDeptId),
+          facultyApi.getByDepartment(selectedDeptId).catch(() => []),
+        ]);
         setDeptPrograms(dp || []);
+        setDeptFaculty(fac || []);
         if (dp && dp.length > 0) setSelectedDeptProgId(String(dp[0].id));
         else setSelectedDeptProgId('');
       } catch (e) {}
     };
-    loadDeptProgs();
+    loadDeptResources();
   }, [selectedDeptId]);
 
   // Fetch sections by session
@@ -123,10 +136,11 @@ export function SectionsPage() {
         academicSessionId: Number(selectedSessionId),
         semester: Number(formData.semester),
         name: formData.name,
+        coordinatorFacultyId: formData.coordinatorFacultyId ? Number(formData.coordinatorFacultyId) : null,
       });
-      toast.success('Section created successfully!');
+      toast.success('Class section created with coordinator!');
       setIsCreateOpen(false);
-      setFormData({ name: '', semester: 1 });
+      setFormData({ name: '', semester: 1, coordinatorFacultyId: '' });
       fetchSections();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -145,6 +159,7 @@ export function SectionsPage() {
         academicSessionId: selectedSection.academicSessionId || Number(selectedSessionId),
         semester: Number(formData.semester),
         name: formData.name,
+        coordinatorFacultyId: formData.coordinatorFacultyId ? Number(formData.coordinatorFacultyId) : null,
       });
       toast.success('Section updated!');
       setIsEditOpen(false);
@@ -171,11 +186,19 @@ export function SectionsPage() {
     }
   };
 
-  const openEdit = (sec) => {
+  const openEdit = async (sec) => {
     setSelectedSection(sec);
+    if (sec.departmentId) {
+      setSelectedDeptId(String(sec.departmentId));
+      try {
+        const fac = await facultyApi.getByDepartment(sec.departmentId);
+        setDeptFaculty(fac || []);
+      } catch (e) {}
+    }
     setFormData({
       name: sec.name,
       semester: sec.semester,
+      coordinatorFacultyId: sec.coordinatorFacultyId ? String(sec.coordinatorFacultyId) : '',
     });
     setIsEditOpen(true);
   };
@@ -183,26 +206,26 @@ export function SectionsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Student Sections & Batches"
-        subtitle="Organize students into class sections (e.g. Sec A, Sec B) for timetable and attendance allocation."
+        title="Classes & Sections"
+        subtitle="Create class sections, assign a department Class Coordinator to manage the timetable, and track enrolled batches."
         actions={
           <button
             onClick={() => {
-              setFormData({ name: '', semester: 1 });
+              setFormData({ name: '', semester: 1, coordinatorFacultyId: '' });
               setIsCreateOpen(true);
             }}
-            disabled={!selectedDeptProgId || !selectedSessionId}
+            disabled={!selectedSessionId || departments.length === 0}
             className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs shadow-md shadow-indigo-600/25 transition flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
-            Create Section
+            Create Class / Section
           </button>
         }
       />
 
       {/* Filter Selector Bar */}
       <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center gap-3">
-        {colleges.length > 0 && (
+        {colleges.length > 1 && (
           <div>
             <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">College</label>
             <select
@@ -241,11 +264,11 @@ export function SectionsPage() {
         <EmptyState
           icon={Layers}
           title="No Sections in Session"
-          description="Create sections (like Sec A, Batch-1) for this academic term."
+          description="Create class sections (like Sec A, Batch-1) and assign a coordinator faculty for this term."
           action={
             <button
               onClick={() => setIsCreateOpen(true)}
-              disabled={!selectedDeptProgId || !selectedSessionId}
+              disabled={!selectedSessionId || departments.length === 0}
               className="px-4 py-2 rounded-xl bg-indigo-600 disabled:opacity-50 text-white text-xs font-bold"
             >
               Add First Section
@@ -262,12 +285,13 @@ export function SectionsPage() {
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
-                    Section #{sec.id}
+                    {sec.departmentName || `Section #${sec.id}`}
                   </span>
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => openEdit(sec)}
                       className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                      title="Edit Section & Coordinator"
                     >
                       <Edit className="w-4 h-4" />
                     </button>
@@ -277,6 +301,7 @@ export function SectionsPage() {
                         setIsDeleteOpen(true);
                       }}
                       className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                      title="Delete Section"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -287,9 +312,19 @@ export function SectionsPage() {
                   Section {sec.name}
                 </h3>
 
-                <div className="mt-4 space-y-1 text-xs text-slate-500 dark:text-slate-400">
+                <div className="mt-3 space-y-2 text-xs text-slate-500 dark:text-slate-400">
                   <div className="font-semibold text-slate-700 dark:text-slate-300">
                     {sec.programName || 'Degree Program'} · Sem {sec.semester}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <UserCheck className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
+                    {sec.coordinatorName ? (
+                      <span className="text-slate-700 dark:text-slate-300 font-medium">
+                        Coordinator: <strong>Prof. {sec.coordinatorName}</strong>
+                      </span>
+                    ) : (
+                      <span className="italic text-slate-400">No coordinator assigned</span>
+                    )}
                   </div>
                   <div className="text-[11px] text-slate-400">
                     Term: {sec.academicSessionName || 'Active Session'}
@@ -297,9 +332,21 @@ export function SectionsPage() {
                 </div>
               </div>
 
-              <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                <span>View Enrolled Students</span>
-                <Users className="w-4 h-4" />
+              <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs font-semibold">
+                <button
+                  onClick={() => navigate(`/enrollments?sectionId=${sec.id}`)}
+                  className="text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1.5"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  Students
+                </button>
+                <button
+                  onClick={() => navigate(`/timetable?sectionId=${sec.id}`)}
+                  className="text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1.5"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  Timetable
+                </button>
               </div>
             </div>
           ))}
@@ -307,25 +354,49 @@ export function SectionsPage() {
       )}
 
       {/* CREATE MODAL */}
-      <Modal isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="Create Student Section">
+      <Modal isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="Create Class / Section">
         <form onSubmit={handleCreate} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Program Offering *
-            </label>
-            <select
-              required
-              value={selectedDeptProgId}
-              onChange={(e) => setSelectedDeptProgId(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-            >
-              {deptPrograms.map((dp) => (
-                <option key={dp.id} value={dp.id}>
-                  {dp.programName} ({dp.departmentName})
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Department *
+              </label>
+              <select
+                required
+                value={selectedDeptId}
+                onChange={(e) => {
+                  setSelectedDeptId(e.target.value);
+                  setFormData((prev) => ({ ...prev, coordinatorFacultyId: '' }));
+                }}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              >
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Program Offering *
+              </label>
+              <select
+                required
+                value={selectedDeptProgId}
+                onChange={(e) => setSelectedDeptProgId(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              >
+                {deptPrograms.length === 0 && <option value="">No programs mapped</option>}
+                {deptPrograms.map((dp) => (
+                  <option key={dp.id} value={dp.id}>
+                    {dp.programName} ({dp.programCode})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
@@ -355,6 +426,28 @@ export function SectionsPage() {
               />
             </div>
           </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              Class Coordinator (Same Department)
+            </label>
+            <select
+              value={formData.coordinatorFacultyId}
+              onChange={(e) => setFormData({ ...formData, coordinatorFacultyId: e.target.value })}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+            >
+              <option value="">Assign later (Optional)</option>
+              {deptFaculty.map((f) => (
+                <option key={f.id} value={f.id}>
+                  Prof. {f.firstName} {f.lastName || ''} ({f.employeeNumber})
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-400">
+              The coordinator can build this class's weekly timetable and auto-allocate sessions to faculty.
+            </p>
+          </div>
+
           <div className="mt-6 flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
@@ -365,7 +458,7 @@ export function SectionsPage() {
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !selectedDeptProgId}
               className="px-5 py-2 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-md disabled:opacity-50"
             >
               {submitting ? 'Creating...' : 'Create Section'}
@@ -375,7 +468,7 @@ export function SectionsPage() {
       </Modal>
 
       {/* EDIT MODAL */}
-      <Modal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit Section">
+      <Modal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit Section & Coordinator">
         <form onSubmit={handleUpdate} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -405,6 +498,25 @@ export function SectionsPage() {
               />
             </div>
           </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              Class Coordinator (Department Faculty)
+            </label>
+            <select
+              value={formData.coordinatorFacultyId}
+              onChange={(e) => setFormData({ ...formData, coordinatorFacultyId: e.target.value })}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+            >
+              <option value="">Unassigned</option>
+              {deptFaculty.map((f) => (
+                <option key={f.id} value={f.id}>
+                  Prof. {f.firstName} {f.lastName || ''} ({f.employeeNumber})
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="mt-6 flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"

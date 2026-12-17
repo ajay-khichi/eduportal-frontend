@@ -27,14 +27,22 @@ export function AttendanceReportsPage() {
 
   useEffect(() => {
     const init = async () => {
-      try {
-        const cData = await collegeApi.getAll();
-        setColleges(cData || []);
-        if (cData && cData.length > 0) setSelectedCollegeId(String(cData[0].id));
-      } catch (e) {}
+      if (user?.collegeId) {
+        setSelectedCollegeId(String(user.collegeId));
+      }
+      if (user?.currentAcademicSessionId) {
+        setSelectedSessionId(String(user.currentAcademicSessionId));
+      }
+      if (isAdmin) {
+        try {
+          const cData = await collegeApi.getAll();
+          setColleges(cData || []);
+          if (!user?.collegeId && cData && cData.length > 0) setSelectedCollegeId(String(cData[0].id));
+        } catch (e) {}
+      }
     };
     init();
-  }, []);
+  }, [isAdmin, user]);
 
   useEffect(() => {
     if (!selectedCollegeId) return;
